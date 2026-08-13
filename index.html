@@ -8,17 +8,17 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --navy:#1B2430;
-    --navy-2:#242F3E;
-    --mustard:#E3A008;
-    --mustard-dim:#F4D48A;
+    --navy:#14213D;
+    --navy-2:#1D2E52;
+    --mustard:#F07D00;
+    --mustard-dim:#FFC98C;
     --paper:#F3F1EC;
     --card:#FFFFFF;
-    --ink:#1B2430;
+    --ink:#14213D;
     --ink-dim:#6B7280;
     --green:#1A7D3A;
     --green-bg:#E8F5EC;
-    --amber-bg:#FCF1D8;
+    --amber-bg:#FFF1E2;
     --line:#D9D5CB;
     --radius:14px;
   }
@@ -39,7 +39,13 @@
     padding:18px 20px 16px;
     position:sticky;top:0;z-index:20;
     box-shadow:0 2px 10px rgba(0,0,0,.15);
+    display:flex;align-items:center;gap:12px;
   }
+  header.top img.logo{
+    height:34px;width:auto;display:block;
+    background:#fff;border-radius:8px;padding:5px 10px;
+  }
+  header.top .txt{flex:1;}
   header.top .eyebrow{
     font-family:'IBM Plex Mono',monospace;
     font-size:11px;letter-spacing:.14em;text-transform:uppercase;
@@ -105,7 +111,7 @@
   .photo-input-btn{
     display:flex;align-items:center;justify-content:center;gap:8px;
     width:100%;padding:16px;border:1.5px dashed var(--mustard);border-radius:9px;
-    background:var(--amber-bg);color:#8A6300;font-weight:600;font-size:14px;
+    background:var(--amber-bg);color:#B35400;font-weight:600;font-size:14px;
     cursor:pointer;
   }
   input[type=file]{display:none;}
@@ -162,7 +168,7 @@
     letter-spacing:.06em;text-transform:uppercase;
     padding:5px 10px;border-radius:20px;white-space:nowrap;
   }
-  .badge.enviado{background:var(--amber-bg);color:#8A6300;}
+  .badge.enviado{background:var(--amber-bg);color:#B35400;}
   .badge.confirmado{background:var(--green-bg);color:var(--green);}
   .manifest .meta{font-size:12.5px;color:var(--ink-dim);margin-top:6px;}
   .manifest .materiales{
@@ -172,10 +178,37 @@
   .manifest .fotos-count{
     margin-top:8px;font-size:12.5px;color:var(--ink-dim);
   }
-  .refresh-row{display:flex;justify-content:flex-end;margin-bottom:10px;}
+  .manifest .del-btn{
+    position:absolute;right:14px;bottom:14px;
+    background:transparent;border:1.5px solid #F2C4BE;color:#B3261E;
+    border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;
+    cursor:pointer;
+  }
+  .manifest .del-btn:active{background:#FBE9E7;}
+  .refresh-row{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;}
+  .refresh-row .right{display:flex;gap:8px;}
   .refresh-row button{
     background:transparent;border:1.5px solid var(--line);border-radius:8px;
     padding:8px 14px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;
+    white-space:nowrap;
+  }
+  .refresh-row button#btn-download{
+    background:var(--navy);color:#fff;border-color:var(--navy);
+  }
+  .refresh-row button#btn-download:disabled{
+    opacity:.4;background:transparent;color:var(--ink-dim);border-color:var(--line);
+  }
+  .refresh-row button#btn-delete-selected{
+    color:#B3261E;border-color:#F2C4BE;
+  }
+  .refresh-row button#btn-delete-selected:disabled{
+    opacity:.4;color:var(--ink-dim);border-color:var(--line);
+  }
+  .manifest{position:relative;padding-left:44px;cursor:pointer;transition:border-color .15s, background .15s;}
+  .manifest.selected{border-color:var(--mustard);background:var(--amber-bg);}
+  .manifest .check{
+    position:absolute;left:14px;top:16px;width:20px;height:20px;cursor:pointer;
+    accent-color:var(--mustard);
   }
 
   .config-warning{
@@ -225,8 +258,11 @@
 <div id="app" style="display:none;">
 
 <header class="top">
-  <div class="eyebrow">Mantenimiento · Viale</div>
-  <h1>Control de Envíos</h1>
+  <img class="logo" src="logo-viale.png" alt="Viale" onerror="this.style.display='none'" />
+  <div class="txt">
+    <div class="eyebrow">Mantenimiento · Viale</div>
+    <h1>Control de Envíos</h1>
+  </div>
 </header>
 
 <nav class="tabs">
@@ -277,7 +313,13 @@
   <!-- ===================== VISTA: RESUMEN ===================== -->
   <section id="view-resumen" style="display:none;">
     <div class="refresh-row">
-      <button id="btn-refresh">↻ Actualizar</button>
+      <button id="btn-select-all">Seleccionar todo</button>
+      <div class="right">
+        <button id="btn-print" disabled>🖨 Imprimir</button>
+        <button id="btn-download" disabled>⬇ Descargar (0)</button>
+        <button id="btn-delete-selected" disabled>🗑 Eliminar (0)</button>
+        <button id="btn-refresh">↻ Actualizar</button>
+      </div>
     </div>
     <div id="resumen-list"></div>
   </section>
@@ -495,9 +537,14 @@ function resetForm(){
 }
 
 /* ===================== RESUMEN ===================== */
+let enviosCache = [];
+let seleccionados = new Set();
+
 async function cargarResumen(){
   const listEl = document.getElementById('resumen-list');
   listEl.innerHTML = '<p style="text-align:center;color:var(--ink-dim);padding:30px 0;">Cargando...</p>';
+  seleccionados.clear();
+  actualizarBotonDescarga();
 
   if (!configOk()) {
     listEl.innerHTML = '';
@@ -506,19 +553,182 @@ async function cargarResumen(){
 
   try {
     const res = await fetch(APPS_SCRIPT_URL + '?action=list');
-    const envios = await res.json();
+    enviosCache = await res.json();
 
-    if (!envios.length) {
+    if (!enviosCache.length) {
       listEl.innerHTML = '<div class="empty"><div class="stamp">Sin registros</div>' +
         '<p>Aún no has registrado ningún envío.</p></div>';
       return;
     }
 
-    listEl.innerHTML = envios.map(renderManifest).join('');
+    listEl.innerHTML = enviosCache.map(renderManifest).join('');
+    listEl.querySelectorAll('.manifest').forEach(card => {
+      const chk = card.querySelector('.check');
+      const toggle = () => {
+        chk.checked = !chk.checked;
+        if (chk.checked) seleccionados.add(chk.dataset.id);
+        else seleccionados.delete(chk.dataset.id);
+        card.classList.toggle('selected', chk.checked);
+        actualizarBotonDescarga();
+      };
+      card.addEventListener('click', (ev) => {
+        if (ev.target === chk) return; // el propio checkbox ya maneja su 'change'
+        toggle();
+      });
+      chk.addEventListener('click', (ev) => ev.stopPropagation());
+      chk.addEventListener('change', () => {
+        if (chk.checked) seleccionados.add(chk.dataset.id);
+        else seleccionados.delete(chk.dataset.id);
+        card.classList.toggle('selected', chk.checked);
+        actualizarBotonDescarga();
+      });
+      const delBtn = card.querySelector('.del-btn');
+      delBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        eliminarUno(delBtn.dataset.delId);
+      });
+    });
   } catch (err) {
     listEl.innerHTML = '<p style="text-align:center;color:#B3261E;padding:20px 0;">' +
       'No se pudo cargar el resumen: ' + err.message + '</p>';
   }
+}
+
+function actualizarBotonDescarga(){
+  const btnD = document.getElementById('btn-download');
+  btnD.textContent = '⬇ Descargar (' + seleccionados.size + ')';
+  btnD.disabled = seleccionados.size === 0;
+
+  const btnP = document.getElementById('btn-print');
+  btnP.disabled = seleccionados.size === 0;
+
+  const btnE = document.getElementById('btn-delete-selected');
+  btnE.textContent = '🗑 Eliminar (' + seleccionados.size + ')';
+  btnE.disabled = seleccionados.size === 0;
+}
+
+async function eliminarEnBackend(id){
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ pin: PIN_ACCESO, action: 'delete', id: id })
+  });
+  return res.json();
+}
+
+async function eliminarUno(id){
+  const item = enviosCache.find(e => e.id === id);
+  const nombre = item ? item.tienda : 'este registro';
+  if (!confirm('¿Eliminar el envío de "' + nombre + '"? Esta acción no se puede deshacer.')) return;
+
+  try {
+    const data = await eliminarEnBackend(id);
+    if (data.ok) {
+      showToast('Registro eliminado.', 'ok');
+      seleccionados.delete(id);
+      cargarResumen();
+    } else {
+      showToast('Error: ' + (data.error || 'no se pudo eliminar.'), 'err');
+    }
+  } catch (err) {
+    showToast('Error de conexión: ' + err.message, 'err');
+  }
+}
+
+document.getElementById('btn-delete-selected').addEventListener('click', async () => {
+  const ids = Array.from(seleccionados);
+  if (!ids.length) return;
+  if (!confirm('¿Eliminar ' + ids.length + ' registro(s) seleccionado(s)? Esta acción no se puede deshacer.')) return;
+
+  const btn = document.getElementById('btn-delete-selected');
+  btn.disabled = true;
+  btn.textContent = 'Eliminando...';
+
+  let errores = 0;
+  for (const id of ids) {
+    try {
+      const data = await eliminarEnBackend(id);
+      if (!data.ok) errores++;
+    } catch (e) {
+      errores++;
+    }
+  }
+
+  showToast(errores ? (ids.length - errores) + ' eliminado(s), ' + errores + ' con error.' : ids.length + ' registro(s) eliminado(s).', errores ? 'err' : 'ok');
+  cargarResumen();
+});
+
+document.getElementById('btn-refresh').addEventListener('click', cargarResumen);
+
+document.getElementById('btn-select-all').addEventListener('click', () => {
+  const cards = document.querySelectorAll('.manifest');
+  const todosMarcados = seleccionados.size === enviosCache.length && enviosCache.length > 0;
+  cards.forEach(card => {
+    const chk = card.querySelector('.check');
+    chk.checked = !todosMarcados;
+    card.classList.toggle('selected', !todosMarcados);
+    if (!todosMarcados) seleccionados.add(chk.dataset.id);
+  });
+  if (todosMarcados) seleccionados.clear();
+  actualizarBotonDescarga();
+});
+
+document.getElementById('btn-download').addEventListener('click', () => {
+  const items = enviosCache.filter(e => seleccionados.has(e.id));
+  if (!items.length) return;
+  abrirVistaImpresion(items);
+});
+
+document.getElementById('btn-print').addEventListener('click', () => {
+  const items = enviosCache.filter(e => seleccionados.has(e.id));
+  if (!items.length) return;
+  abrirVistaImpresion(items);
+});
+
+function abrirVistaImpresion(items){
+  const filas = items.map(e => {
+    const fecha = e.fecha ? new Date(e.fecha).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    const fechaConf = e.fechaConfirmacion ? new Date(e.fechaConfirmacion).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    const materiales = (e.materiales || '').split('\n').filter(Boolean)
+      .map(m => '<li>' + escapeHtml(m.replace(/^-\s*/, '')) + '</li>').join('');
+    return '<div class="print-item">' +
+      '<h3>' + escapeHtml(e.tienda || 'Sin nombre') + ' <span class="pid">#' + escapeHtml((e.id||'').slice(0,8)) + '</span></h3>' +
+      '<table>' +
+        '<tr><td>Correo tienda</td><td>' + escapeHtml(e.correoTienda || '') + '</td></tr>' +
+        '<tr><td>Fecha envío</td><td>' + fecha + '</td></tr>' +
+        '<tr><td>Estado</td><td>' + escapeHtml(e.estado || '') + '</td></tr>' +
+        '<tr><td>Fecha confirmación</td><td>' + fechaConf + '</td></tr>' +
+      '</table>' +
+      (materiales ? '<p class="lbl">Materiales</p><ul>' + materiales + '</ul>' : '') +
+      ((e.fotos && e.fotos.length) ? '<p class="lbl">Fotos: ' + e.fotos.length + ' adjunta(s) (ver en el sistema)</p>' : '') +
+    '</div>';
+  }).join('<hr/>');
+
+  const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"/>' +
+    '<title>Registros de envíos - Viale</title>' +
+    '<style>' +
+    'body{font-family:Arial,sans-serif;color:#1B2430;max-width:720px;margin:24px auto;padding:0 16px;}' +
+    'h1{font-size:20px;border-bottom:2px solid #1B2430;padding-bottom:8px;}' +
+    '.print-item{margin-bottom:18px;}' +
+    '.print-item h3{margin-bottom:6px;font-size:16px;}' +
+    '.print-item .pid{font-family:monospace;font-weight:400;font-size:12px;color:#666;}' +
+    'table{border-collapse:collapse;width:100%;margin-bottom:8px;}' +
+    'table td{padding:3px 6px;font-size:13px;border-bottom:1px solid #eee;}' +
+    'table td:first-child{color:#666;width:160px;}' +
+    '.lbl{font-size:12px;font-weight:bold;text-transform:uppercase;color:#666;margin:8px 0 2px;}' +
+    'ul{margin:0;padding-left:20px;font-size:13px;}' +
+    'hr{border:none;border-top:1px dashed #ccc;margin:16px 0;}' +
+    '@media print{ body{margin:0;padding:12px;} }' +
+    '</style></head><body>' +
+    '<h1>Registros de envíos - Mantenimiento Viale (' + items.length + ')</h1>' +
+    filas +
+    '<script>window.onload = function(){ window.print(); };<\/script>' +
+    '</body></html>';
+
+  const win = window.open('', '_blank');
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
 }
 
 function renderManifest(e){
@@ -530,6 +740,7 @@ function renderManifest(e){
   const numFotos = (e.fotos && e.fotos.length) || 0;
 
   return '<div class="manifest">' +
+    '<input type="checkbox" class="check" data-id="' + escapeHtml(e.id || '') + '" />' +
     '<div class="row1">' +
       '<div><h3>' + escapeHtml(e.tienda || 'Sin nombre') + '</h3>' +
       '<div class="id mono">ID ' + escapeHtml((e.id || '').slice(0,8)) + '</div></div>' +
@@ -538,6 +749,7 @@ function renderManifest(e){
     '<div class="meta">' + fecha + ' · ' + escapeHtml(e.correoTienda || '') + '</div>' +
     (e.materiales ? '<div class="materiales">' + escapeHtml(e.materiales) + '</div>' : '') +
     (numFotos ? '<div class="fotos-count">📷 ' + numFotos + ' foto(s) adjunta(s)</div>' : '') +
+    '<button class="del-btn" data-del-id="' + escapeHtml(e.id || '') + '">🗑 Eliminar</button>' +
     '</div>';
 }
 
